@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>시티 클린 오토메이션 (City Clean Automation)</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: 'Malgun Gothic', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        canvas {
+            background-color: #555;
+            display: block;
+        }
+        #ui-panel {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(20, 20, 20, 0.85);
+            padding: 15px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            pointer-events: none;
+            line-height: 1.8;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        #upgrade-panel {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(20, 20, 20, 0.85);
+            padding: 15px;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        button {
+            background: #4caf50;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+            box-shadow: 0 4px #2e7d32;
+            transition: 0.1s;
+            text-align: left;
+        }
+        button:hover { background: #45a049; }
+        button:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
+        button:disabled { 
+            background: #444; 
+            color: #888;
+            box-shadow: 0 4px #222;
+            cursor: not-allowed; 
+            transform: none;
+        }
+        .highlight { color: #ffd700; font-weight: bold; }
+        .danger { color: #ff4a4a; font-weight: bold; }
+        .safe { color: #4aff4a; font-weight: bold; }
+
+        .screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 10, 10, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            text-align: center;
+            padding: 40px;
+            box-sizing: border-box;
+        }
+        .screen h1 { font-size: 36px; color: #4caf50; margin-bottom: 20px; text-shadow: 0 0 10px rgba(76,175,80,0.5); }
+        .screen p { font-size: 15px; line-height: 1.8; max-width: 600px; color: #ccc; margin-bottom: 25px; text-align: left; }
+        .start-btn {
+            background: #00bcd4;
+            box-shadow: 0 4px #008ba3;
+            font-size: 18px;
+            padding: 12px 30px;
+            text-align: center;
+        }
+        .start-btn:hover { background: #00acc1; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    
+    <div id="intro-screen" class="screen">
+        <h1>시티 클린 오토메이션</h1>
+        <p style="text-align: center; font-size: 16px; margin-bottom: 20px; color: #fff;">
+            <strong>[게임 설명 및 규칙]</strong>
+        </p>
+        <p>
+            • <strong>조작법:</strong> <span class="highlight">WASD</span> 또는 <span class="highlight">방향키</span>로 이동하며 쓰레기를 무한으로 수거하세요.<br>
+            • <strong>승리 조건:</strong> 오염도를 <span class="safe">0%</span>로 만들면 <strong>'청정 도시 달성!'</strong>과 함께 승리합니다.<br>
+            • <strong>패배 조건:</strong> 쓰레기가 가득 차 오염도가 <span class="danger">100%</span>가 되면 <strong>게임 오버</strong>됩니다.<br>
+            • <strong>시간 경과:</strong> 시간이 흐를수록 쓰레기가 점점 더 빠르고 많이 늘어납니다!<br><br>
+            <strong>[쓰레기 수거 정보]</strong><br>
+            • <span style="color:#fff; font-weight:bold;">일반 쓰레기(흰색)</span>: <span class="highlight">$5</span> 지급 / 기본 속도로 인양<br>
+            • <span style="color:#5a97ff; font-weight:bold;">재활용 쓰레기(파란색)</span>: <span class="highlight">$10</span> 지급 / 강한 자성으로 <strong>매우 빠르게</strong> 인양<br>
+            • <span style="color:#ff5a5a; font-weight:bold;">대형 폐기물(빨간색)</span>: <span class="highlight">$20</span> 지급 / 무거운 질량으로 인해 <strong>매우 느리게</strong> 인양
+        </p>
+        <button class="start-btn" onclick="startGame()">게임 시작</button>
+    </div>
+
+    <div id="end-screen" class="screen" style="display: none;">
+        <h1 id="end-title">게임 결과</h1>
+        <p id="end-desc" style="text-align: center; font-size: 16px;"></p>
+        <button class="start-btn" onclick="location.reload()">다시 시작하기</button>
+    </div>
+
+    <div id="ui-panel">
+        <div>도시 오염도: <span id="pollution-text" class="highlight">0%</span></div>
+        <div>보유 자금: $<span id="money-text" class="highlight">0</span></div>
+        <div>수거한 쓰레기: <span id="score-text" class="highlight">0</span> 개</div>
+        <div>난이도 단계: <span id="danger-text" class="safe">Lv.1</span></div>
+        <div style="margin-top:5px; font-size:11px; color:#aaa;">조작: WASD 또는 방향키</div>
+    </div>
+
+    <div id="upgrade-panel">
+        <button id="btn-speed" onclick="upgrade('speed')">이동 속도 업그레이드 ($20)</button>
+        <button id="btn-range" onclick="upgrade('range')">수거 범위 업그레이드 ($30)</button>
+        <button id="btn-drone" onclick="upgrade('drone')">청소 드론 고용 ($100)</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let gameState = 'intro';
+
+    let player = {
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        speed: 3,
+        range: 40,
+        size: 15,
+        money: 0,
+        score: 0
+    };
+
+    let trashList = [];
+    let drones = [];
+    let trees = [];
+    
+    // 밸런스 기반 초기 설정
+    let maxTrash = 70; 
+    let pollution = 0;
+
+    let costs = { speed: 20, range: 30, drone: 100 };
+    let levels = { speed: 1, range: 1, drone: 0 };
+
+    // 시간 경과에 따른 난이도 조절 변수
+    let spawnRate = 1000; // 초기 스폰 속도 (1초에 1개)
+    let spawnLoop;
+    let difficultyTimer;
+    let difficultyLevel = 1;
+
+    let keys = {};
+    window.addEventListener('keydown', e => { if(gameState === 'playing') keys[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+    function startGame() {
+        document.getElementById('intro-screen').style.display = 'none';
+        gameState = 'playing';
+        initEnvironment();
+        
+        // 시작 시 쓰레기 15개 미리 배치 (초기 오염도 약 21%)
+        for(let i=0; i<15; i++) spawnTrash(); 
+        
+        startSpawnLoop();
+        startDifficultyTimer();
+        gameLoop();
+    }
+
+    function startSpawnLoop() {
+        clearInterval(spawnLoop);
+        spawnLoop = setInterval(() => {
+            if(gameState === 'playing') spawnTrash();
+        }, spawnRate);
+    }
+
+    // [추가] 시간이 지날수록 쓰레기가 더 빠르고 많이 스폰되는 시스템
+    function startDifficultyTimer() {
+        clearInterval(difficultyTimer);
+        difficultyTimer = setInterval(() => {
+            if(gameState === 'playing') {
+                difficultyLevel++;
+                // 15초마다 스폰 주기를 12%씩 단축 (점점 미친듯이 쏟아짐)
+                spawnRate = Math.max(150, spawnRate * 0.88); 
+                startSpawnLoop();
+                updateUI();
+            }
+        }, 15000); // 15초마다 난이도 상승
+    }
+
+    function initEnvironment() {
+        trees = [];
+        for(let i=0; i<8; i++) {
+            trees.push({
+                x: Math.random() * (canvas.width - 60) + 30,
+                y: Math.random() * (canvas.height - 60) + 30
+            });
+        }
+    }
+
+    function spawnTrash() {
+        if (trashList.length < maxTrash) {
+            let typeRand = Math.random();
+            let type = 0;
+            let size = Math.random() * 3 + 6;
+            let reward = 5;
+
+            if(typeRand > 0.85) { 
+                type = 2; size = Math.random() * 4 + 14; reward = 20; // 대형 폐기물
+            } else if(typeRand > 0.6) { 
+                type = 1; size = Math.random() * 3 + 7; reward = 10;  // 재활용 쓰레기
+            }
+
+            trashList.push({
+                id: Math.random().toString(36).substr(2, 9),
+                x: Math.random() * (canvas.width - 40) + 20,
+                y: Math.random() * (canvas.height - 40) + 20,
+                size: size,
+                type: type,
+                reward: reward
+            });
+        }
+    }
+
+    function upgrade(type) {
+        if (player.money >= costs[type]) {
+            player.money -= costs[type];
+            levels[type]++;
+            
+            if (type === 'speed') {
+                player.speed += 1.2;
+                costs.speed = Math.floor(costs.speed * 1.5);
+            } 
+            else if (type === 'range') {
+                player.range += 15;
+                costs.range = Math.floor(costs.range * 1.6);
+            } 
+            else if (type === 'drone') {
+                drones.push({ 
+                    x: player.x, 
+                    y: player.y, 
+                    speed: 2.5, 
+                    targetId: null 
+                });
+                costs.drone = Math.floor(costs.drone * 1.8);
+            }
+            updateUI();
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('money-text').innerText = player.money;
+        document.getElementById('score-text').innerText = player.score;
+        
+        let displayPollution = Math.floor((trashList.length / maxTrash) * 100);
+        let pText = document.getElementById('pollution-text');
+        pText.innerText = displayPollution + "%";
+        
+        if(displayPollution >= 80) { pText.className = "danger"; }
+        else if(displayPollution <= 20) { pText.className = "safe"; }
+        else { pText.className = "highlight"; }
+
+        // 난이도 UI 실시간 업데이트
+        let dText = document.getElementById('danger-text');
+        dText.innerText = `Lv.${difficultyLevel}`;
+        if(difficultyLevel >= 7) { dText.className = "danger"; }
+        else if(difficultyLevel >= 4) { dText.className = "highlight"; }
+        else { dText.className = "safe"; }
+        
+        document.getElementById('btn-speed').innerText = `이동 속도 Lv.${levels.speed} ($${costs.speed})`;
+        document.getElementById('btn-range').innerText = `수거 범위 Lv.${levels.range} ($${costs.range})`;
+        document.getElementById('btn-drone').innerText = `청소 드론 구입 (${levels.drone}대) ($${costs.drone})`;
+
+        document.getElementById('btn-speed').disabled = player.money < costs.speed;
+        document.getElementById('btn-range').disabled = player.money < costs.range;
+        document.getElementById('btn-drone').disabled = player.money < costs.drone;
+    }
+
+    function endGame(result) {
+        gameState = result;
+        clearInterval(spawnLoop);
+        clearInterval(difficultyTimer);
+        
+        const endScreen = document.getElementById('end-screen');
+        const endTitle = document.getElementById('end-title');
+        const endDesc = document.getElementById('end-desc');
+
+        if(result === 'win') {
+            endTitle.innerText = "🎉 청정 도시 달성!";
+            endTitle.style.color = "#4caf50";
+            endDesc.innerHTML = `도시의 오염도를 0%로 완벽하게 만들었습니다!<br>당신은 최고의 환경 자동화 마스터입니다.<br><br><strong>최종 수거한 쓰레기: ${player.score} 개</strong>`;
+        } else {
+            endTitle.innerText = "💀 게임 오버 (도시 마비)";
+            endTitle.style.color = "#ff4a4a";
+            endDesc.innerHTML = `감당할 수 없을 정도로 쓰레기가 쌓였습니다.<br>폭증하는 쓰레기 스폰 속도를 이겨내지 못했습니다.<br><br><strong>최종 수거한 쓰레기: ${player.score} 개</strong>`;
+        }
+        endScreen.style.display = 'flex';
+    }
+
+    function update() {
+        if(gameState !== 'playing') return;
+
+        if (keys['w'] || keys['arrowup']) player.y -= player.speed;
+        if (keys['s'] || keys['arrowdown']) player.y += player.speed;
+        if (keys['a'] || keys['arrowleft']) player.x -= player.speed;
+        if (keys['d'] || keys['arrowright']) player.x += player.speed;
+
+        player.x = Math.max(player.size, Math.min(canvas.width - player.size, player.x));
+        player.y = Math.max(player.size, Math.min(canvas.height - player.size, player.y));
+
+        // 승리 / 패배 검사 조건 변경
+        if (trashList.length >= maxTrash) {
+            endGame('over');
+            return;
+        }
+        // 시작 직후 바로 승리하는 것을 방지하기 위해, 쓰레기를 완전히 비웠을 때 승리
+        if (trashList.length === 0) {
+            endGame('win');
+            return;
+        }
+
+        // [핵심 변경] 쓰레기 종류별 자석 끌림 물리학 연출
+        for (let i = trashList.length - 1; i >= 0; i--) {
+            let t = trashList[i];
+            let dx = t.x - player.x;
+            let dy = t.y - player.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+
+            if (dist < player.range) {
+                let pullStrength = 0.2; // 일반 속도 (type 0)
+                if (t.type === 1) pullStrength = 0.45; // 재활용: 매우 빠르게 끌려옴
+                if (t.type === 2) pullStrength = 0.04; // 대형 폐기물: 엄청 무겁고 조금씩 움직임
+
+                t.x -= dx * pullStrength;
+                t.y -= dy * pullStrength;
+
+                if (dist < player.size + 5) {
+                    player.money += t.reward;
+                    player.score++;
+                    trashList.splice(i, 1);
+                }
+            }
+        }
+
+        // 개선된 드론 군집 차단 타겟팅 시스템
+        let claimedTargets = new Set();
+
+        drones.forEach(drone => {
+            let currentTarget = trashList.find(t => t.id === drone.targetId);
+            
+            if (!currentTarget) {
+                let bestTarget = null;
+                let minDist = Infinity;
+
+                trashList.forEach(t => {
+                    if (!claimedTargets.has(t.id)) {
+                        let dX = t.x - drone.x;
+                        let dY = t.y - drone.y;
+                        let d = Math.sqrt(dX*dX + dY*dY);
+                        if (d < minDist) {
+                            minDist = d;
+                            bestTarget = t;
+                        }
+                    }
+                });
+
+                if (!bestTarget && trashList.length > 0) {
+                    trashList.forEach(t => {
+                        let dX = t.x - drone.x;
+                        let dY = t.y - drone.y;
+                        let d = Math.sqrt(dX*dX + dY*dY);
+                        if (d < minDist) {
+                            minDist = d;
+                            bestTarget = t;
+                        }
+                    });
+                }
+
+                if (bestTarget) {
+                    drone.targetId = bestTarget.id;
+                    currentTarget = bestTarget;
+                    claimedTargets.add(bestTarget.id);
+                }
+            } else {
+                claimedTargets.add(currentTarget.id);
+            }
+
+            if (currentTarget) {
+                let dX = currentTarget.x - drone.x;
+                let dY = currentTarget.y - drone.y;
+                let dist = Math.sqrt(dX*dX + dY*dY);
+
+                if (dist > 0) {
+                    // 드론 수거 속도는 고정이나, 대형 폐기물을 끌기 무거우므로 타겟 유형 반영 가능
+                    let droneSpeedFactor = (currentTarget.type === 2) ? 0.6 : 1.0;
+                    drone.x += (dX / dist) * drone.speed * droneSpeedFactor;
+                    drone.y += (dY / dist) * drone.speed * droneSpeedFactor;
+                }
+
+                if (dist < 12) {
+                    let index = trashList.findIndex(t => t.id === currentTarget.id);
+                    if (index > -1) {
+                        player.money += currentTarget.reward; 
+                        player.score++;
+                        trashList.splice(index, 1);
+                    }
+                    drone.targetId = null;
+                }
+            }
+        });
+
+        updateUI();
+    }
+
+    function draw() {
+        let displayPollution = (trashList.length / maxTrash);
+        let r = Math.floor(85 + (displayPollution * 70)); 
+        let g = Math.floor(120 - (displayPollution * 50));
+        let b = Math.floor(95 + (displayPollution * 20));
+        canvas.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        trees.forEach(tree => {
+            ctx.beginPath();
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(tree.x - 4, tree.y, 8, 20);
+            
+            ctx.beginPath();
+            let leafGreen = Math.floor(200 - (displayPollution * 130));
+            ctx.fillStyle = `rgb(34, ${leafGreen}, 34)`;
+            ctx.arc(tree.x, tree.y - 5, 18, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        trashList.forEach(t => {
+            ctx.beginPath();
+            if (t.type === 2) {
+                ctx.fillStyle = "rgba(255, 90, 90, 0.9)"; // 대형 (빨강)
+                ctx.strokeStyle = "#993333";
+            } else if (t.type === 1) {
+                ctx.fillStyle = "rgba(90, 200, 255, 0.9)"; // 재활용 (파랑)
+                ctx.strokeStyle = "#336699";
+            } else {
+                ctx.fillStyle = "rgba(240, 240, 240, 0.9)"; // 일반 (흰색)
+                ctx.strokeStyle = "#bbb";
+            }
+            ctx.lineWidth = 1;
+            ctx.arc(t.x, t.y, t.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.strokeStyle = "rgba(100,100,100,0.4)";
+            ctx.moveTo(t.x - t.size/2, t.y);
+            ctx.lineTo(t.x + t.size/2, t.y + 2);
+            ctx.stroke();
+        });
+
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(0, 255, 150, 0.05)";
+        ctx.strokeStyle = "rgba(0, 255, 150, 0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.arc(player.x, player.y, player.range, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.fillStyle = "#ff9800";
+        ctx.arc(player.x, player.y, player.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+
+        drones.forEach(drone => {
+            ctx.beginPath();
+            ctx.fillStyle = "#00bcd4";
+            ctx.arc(drone.x, drone.y, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.strokeStyle = "rgba(255,255,255,0.6)";
+            ctx.arc(drone.x, drone.y, 12, 0, Math.PI * 2);
+            ctx.stroke();
+        });
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+
+</body>
+</html>
